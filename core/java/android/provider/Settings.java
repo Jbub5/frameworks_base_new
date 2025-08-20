@@ -6700,6 +6700,12 @@ public final class Settings {
         public static final String CHARGING_CONTROL_LIMIT = "charging_control_charging_limit";
 
         /**
+         * Fast charging mode
+         * @hide
+         */
+        public static final String FAST_CHARGE_MODE = "fast_charge_mode";
+
+        /**
          * Whether to wake the display when plugging or unplugging the charger
          *
          * @hide
