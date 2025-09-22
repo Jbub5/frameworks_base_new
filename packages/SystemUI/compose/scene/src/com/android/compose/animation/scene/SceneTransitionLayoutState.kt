@@ -353,7 +353,7 @@ internal class MutableSceneTransitionLayoutStateImpl(
     }
 
     override suspend fun startTransition(transition: TransitionState.Transition, chain: Boolean) {
-        Log.i(TAG, "startTransition(transition=$transition, chain=$chain)")
+        Log.d(TAG, "startTransition(transition=$transition, chain=$chain)")
         checkThread()
 
         // Prepare the transition before starting it. This is outside of the try/finally block on
@@ -478,7 +478,7 @@ internal class MutableSceneTransitionLayoutStateImpl(
             return
         }
 
-        Log.i(TAG, "finishTransition(transition=$transition)")
+        Log.d(TAG, "finishTransition(transition=$transition)")
         check(transitionStates.fastAll { it is TransitionState.Transition })
 
         // Mark this transition as finished.
@@ -508,7 +508,7 @@ internal class MutableSceneTransitionLayoutStateImpl(
             check(finishedTransitions.isEmpty())
             val idle =
                 TransitionState.Idle(lastTransition.currentScene, lastTransition.currentOverlays)
-            Log.i(TAG, "all transitions finished. idle=$idle")
+            Log.d(TAG, "all transitions finished. idle=$idle")
             this.transitionStates = listOf(idle)
         } else if (i > 0) {
             this.transitionStates = transitionStates.subList(fromIndex = i, toIndex = nStates)
