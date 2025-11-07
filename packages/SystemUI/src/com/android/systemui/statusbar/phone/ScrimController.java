@@ -264,6 +264,8 @@ public class ScrimController implements ViewTreeObserver.OnPreDrawListener, Dump
     private float mQsExpansion;
     private boolean mQsBottomVisible;
     private boolean mAnimatingPanelExpansionOnUnlock; // don't animate scrim
+    private boolean mIsTransitioningToSettings = false;
+    private float mPreviousQsExpansion = 0f;
 
     private boolean mDarkenWhileDragging;
     private boolean mExpansionAffectsAlpha = true;
@@ -903,6 +905,14 @@ public class ScrimController implements ViewTreeObserver.OnPreDrawListener, Dump
         if (isNaN(expansionFraction)) {
             return;
         }
+
+        if (mQsExpansion == 1f && expansionFraction < 0.95f && expansionFraction > 0f) {
+            mIsTransitioningToSettings = true;
+        } else if (expansionFraction == 0f) {
+            mIsTransitioningToSettings = false;
+        }
+
+        mPreviousQsExpansion = mQsExpansion;
         expansionFraction = ShadeInterpolation.getNotificationScrimAlpha(expansionFraction);
         boolean qsBottomVisible = qsPanelBottomY > 0;
         if (mQsExpansion != expansionFraction || mQsBottomVisible != qsBottomVisible) {
@@ -914,6 +924,12 @@ public class ScrimController implements ViewTreeObserver.OnPreDrawListener, Dump
             if (!(relevantState && mExpansionAffectsAlpha)) {
                 return;
             }
+
+            if (mIsTransitioningToSettings) {
+                mAnimateChange = true;
+                mAnimationDuration = 200;
+            }
+
             applyAndDispatchState();
         }
     }
@@ -1179,8 +1195,16 @@ public class ScrimController implements ViewTreeObserver.OnPreDrawListener, Dump
                     state.getBehindTint(), interpolatedFract);
             }
         }
+
         if (mQsExpansion > 0) {
-            behindAlpha = MathUtils.lerp(behindAlpha, getDefaultScrimAlpha(), mQsExpansion);
+        float targetAlpha = getDefaultScrimAlpha();
+        float lerpFactor = mQsExpansion;
+
+        if (mIsTransitioningToSettings && mQsExpansion < mPreviousQsExpansion) {
+            lerpFactor = 1f - ((1f - mQsExpansion) * (1f - mQsExpansion));
+        }
+
+        behindAlpha = MathUtils.lerp(behindAlpha, targetAlpha, lerpFactor);
             float tintProgress = mQsExpansion;
             if (mStatusBarKeyguardViewManager.isPrimaryBouncerInTransit()) {
                 // this is case of - on lockscreen - going from expanded QS to bouncer.
@@ -1310,14 +1334,17 @@ public class ScrimController implements ViewTreeObserver.OnPreDrawListener, Dump
         }
 
         // Prevent notification scrim flicker when transitioning away from keyguard.
-        if (mKeyguardStateController.isKeyguardGoingAway()) {
+        // Don't apply when occluded to avoid interfering with call screen
+        if (mKeyguardStateController.isKeyguardGoingAway() && !mKeyguardOccluded) {
             mNotificationsAlpha = 0;
             mBehindAlpha = 0;
         }
 
         // Prevent flickering for activities above keyguard and quick settings in keyguard.
+        // Only apply in KEYGUARD/SHADE_LOCKED states, not during unlock transitions
         if (mKeyguardOccluded
-                && (mState == ScrimState.KEYGUARD || mState == ScrimState.SHADE_LOCKED)) {
+                && (mState == ScrimState.KEYGUARD || mState == ScrimState.SHADE_LOCKED)
+                && !mKeyguardStateController.isKeyguardGoingAway()) {
             mBehindAlpha = 0;
             mNotificationsAlpha = 0;
         }
@@ -1427,11 +1454,9 @@ public class ScrimController implements ViewTreeObserver.OnPreDrawListener, Dump
             float alpha = MathUtils.lerp(startAlpha, finalScrimAlpha, animAmount);
             alpha = MathUtils.constrain(alpha, 0f, 1f);
             updateScrimColor(
-                scrim,
-                alpha,
-                (mState == ScrimState.KEYGUARD || mState == ScrimState.AOD || mState == ScrimState.PULSING)
-                ? Color.BLACK : Color.TRANSPARENT
-            );
+                    scrim,
+                    alpha,
+                    getCurrentScrimTint(scrim));
             dispatchScrimsVisible();
         });
         anim.setInterpolator(mInterpolator);
@@ -1767,7 +1792,18 @@ public class ScrimController implements ViewTreeObserver.OnPreDrawListener, Dump
         if (mKeyguardOccluded == keyguardOccluded) {
             return;
         }
+        boolean wasOccluded = mKeyguardOccluded;
         mKeyguardOccluded = keyguardOccluded;
+
+        if (wasOccluded && !keyguardOccluded && mState == ScrimState.UNLOCKED) {
+            mInFrontTint = Color.TRANSPARENT;
+            mBehindTint = mState.getBehindTint();
+            mNotificationsTint = mState.getNotifTint();
+            updateScrimColor(mScrimInFront, mInFrontAlpha, mInFrontTint);
+            updateScrimColor(mScrimBehind, mBehindAlpha, mBehindTint);
+            updateScrimColor(mNotificationsScrim, mNotificationsAlpha, mNotificationsTint);
+        }
+
         updateScrims();
     }
 
